@@ -2,135 +2,133 @@
 
 **Understand the leaflet. See the source. Know when to ask a professional.**
 
-A student Human–AI Interaction project for patients and general medication users. The HAI principle is **Explainability**: an answer is grounded in leaflet text and returned with source sections and supporting wording.
+A Team 1 Human–AI Interaction course prototype for helping patients and general medication users understand medicine-leaflet wording. Its HAI principle is **Explainability**: answers should be grounded in leaflet passages and show their source citations and supporting wording.
 
-| Project detail | Value |
-|---|---|
-| Team | Team 1 |
-| Track | Health Information Navigator |
-| HAI principle | Explainability |
-| Milestone | Weeks 8–9, Milestone 4 |
-| Intended users | Patients and general medication users |
-| Sample medicine | Examplamine, a fictional medicine for training |
+> **Checkpoint summary:** The prototype runs from this repository using Groq. Put your Groq API key in `LLM_API_KEY` in a local `.env` file copied from `.env.example`; never commit the key.
+>
+> **Principle feature:** Explainability is live in the app: an answer shows its leaflet citation and supporting text.
+>
+> ![Live answer with leaflet citation and supporting text](<Screenshot 2026-11-29.png>)
 
-## What the application does
+## What the prototype does
 
-- Explains wording in pasted leaflet text or a selectable-text PDF.
-- Retrieves relevant source passages and shows citations and supporting quotes.
-- Answers in Arabic or English, with Egyptian Arabic response guidance.
-- Routes dose, diagnosis, treatment, and urgent symptom requests to a safety message.
-- Lets users select a configured model provider and model. Provider credentials remain on the backend.
-- Provides onboarding, quick replies, glossary, read-aloud, text-size, contrast, and answer feedback controls.
+- Accepts pasted leaflet text or a selectable-text PDF (up to 10 MB and 100 pages); PDF text is extracted in memory.
+- Finds relevant leaflet passages using BM25-style lexical retrieval and a small Arabic/English synonym map.
+- Sends the question and retrieved passages to a configured language-model provider and displays an answer with citations and supporting quotes.
+- Supports English and Arabic, with instructions for Egyptian Arabic and Modern Standard Arabic.
+- Routes dose, diagnosis, treatment, and urgent-symptom requests to safety messages before the model call.
+- Includes onboarding, quick replies, a glossary, read-aloud, text-size and contrast controls, and answer feedback.
 
-This is an educational prototype, not a medical device. It does not diagnose, prescribe, recommend changing a prescribed dose, or decide whether a person should start or stop a medicine. For personal medical decisions, contact a pharmacist or doctor. For severe symptoms, seek emergency help.
+### What it does not do
 
-## Architecture
+This educational prototype is not a medical device: it does not diagnose, prescribe, recommend changing a dose, or decide whether someone should start or stop a medicine. Its keyword-based retrieval and safety rules can miss meaning or unsafe requests, and its Arabic support has not been broadly evaluated. It does not perform OCR on scanned PDFs or replace advice from a pharmacist, doctor, or emergency service.
 
-The application is a small FastAPI service and a single-page HTML/JavaScript interface. It uses clear modules without adding a database for leaflets.
+## Run the prototype
 
-- Browser interface: bilingual UI, temporary leaflet state, question flow, source display, feedback.
-- FastAPI app: validates requests, coordinates the safety, retrieval, provider, and citation steps.
-- PDF processor: validates and extracts PDF text in memory; preserves page markers.
-- Safety module: deterministic English and Arabic rules for urgent and out-of-scope requests.
-- Retrieval module: BM25-style lexical ranking with a small Arabic/English synonym map.
-- Model service: provider adapters for Groq, OpenAI, Anthropic, and OpenAI-compatible services.
-- Configuration: environment loading and provider/model defaults are centralized in `config.py`.
-- SQLite feedback file: stores feedback metadata only; it does not store leaflets or questions.
-
-See ARCHITECTURE.md for API contracts, privacy boundaries, and the data lifecycle.
-
-## Leaflet and privacy behavior
-
-Users may paste text or upload a PDF up to 10 MB. PDFs must contain selectable text. Password-protected, damaged, empty, and image-only PDFs are rejected with an explanation. OCR is not included.
-
-The PDF is processed in memory and is not saved to the project or feedback database. Extracted text is held in the current browser page only; it is not written to localStorage or sessionStorage. Refreshing or closing the page discards that page state. For a model answer, the browser sends the leaflet text to the backend; the backend sends only retrieved passages, along with the question, to the selected model provider. Use only public, fictional, or synthetic leaflet content.
-
-## Install and run on Windows
+These instructions use Windows PowerShell. Run them from the repository folder.
 
 1. Create and activate a virtual environment:
 
-    py -3 -m venv .venv
-    .\.venv\Scripts\Activate.ps1
+   ```powershell
+   py -3 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
 
-2. Install dependencies:
+2. Install the dependencies:
 
-    python -m pip install --upgrade pip
-    pip install -r requirements.txt
+   ```powershell
+   python -m pip install --upgrade pip
+   pip install -r requirements.txt
+   ```
 
-3. Copy .env.example to .env and configure the default provider:
+3. Create `.env` from the example and configure a provider key:
 
-    Copy-Item .env.example .env
-    notepad .env
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
 
-Set LLM_PROVIDER, LLM_API_KEY, and MODEL_NAME for the default provider. To offer other providers in the UI, add their provider-specific keys: GROQ_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, and/or OPENAI_COMPATIBLE_API_KEY. The generic LLM_API_KEY is used only for the configured default provider. For an OpenAI-compatible endpoint, also set LLM_BASE_URL. Restart the server after changing .env.
+   The default is Groq. Set `LLM_PROVIDER=groq`, `LLM_API_KEY` to your Groq key, and `MODEL_NAME` to a model available to your account. The example currently uses `qwen/qwen3.8-27b`. Keep the real key only in your local `.env`; never put it in source code, screenshots, or GitHub. For other providers, use the matching provider-specific key shown in `.env.example`. For an OpenAI-compatible service, also set `LLM_BASE_URL`.
 
-Never commit .env or show its contents in screenshots. The repository ignores it.
+4. Start the app:
 
-4. Start the backend:
+   ```powershell
+   python -m uvicorn app:app --reload
+   ```
 
-    python -m uvicorn app:app --reload
+5. Open <http://127.0.0.1:8000/>. The health endpoint is <http://127.0.0.1:8000/health> and API documentation is at <http://127.0.0.1:8000/docs>.
 
-Open the app at http://127.0.0.1:8000/. API health is at http://127.0.0.1:8000/health and interactive documentation is at http://127.0.0.1:8000/docs.
+For the clean-clone requirement, verify these steps from a fresh clone of the submitted GitHub repository, with the API key configured locally. Every feature shown as evidence must be in the repository, not only on a personal computer.
 
-## Verification
+## How an answer is produced
 
-Offline checks do not require a model key:
+1. The backend checks the question for urgent or out-of-scope requests.
+2. For an allowed question, it ranks passages from the supplied leaflet. If nothing relevant is found, it returns a fallback without calling the model.
+3. It sends the question and retrieved passages to the selected provider with instructions to answer from the leaflet and cite its sources.
+4. The backend checks citations and supporting quotes. It retries once when checks fail, then uses a fallback if the answer is still invalid.
+5. The interface displays the answer and its sources so the user can inspect the evidence.
 
-    python test_backend.py
-    python milestone4_checks.py
+The application supports Groq, OpenAI, Anthropic, and OpenAI-compatible providers. The API key stays in the backend environment. Questions and retrieved leaflet passages are sent to the selected model provider; use only fictional, public, or synthetic leaflet content.
 
-test_backend.py checks existing safeguard, fallback, citation, retry, and error behavior with a fake model response. milestone4_checks.py checks PDF parsing and rejection behavior using a repository leaflet, page markers, Arabic retrieval and safety, provider key selection, prompt injection wording, and out-of-scope fallback.
+## Checks
 
-A live model smoke check is available after starting the server and configuring a valid key:
+Offline regression checks do not require an API key:
 
-    python test_first_call.py
+```powershell
+python test_backend.py
+python milestone4_checks.py
+```
 
-Live-provider results depend on network access, account credits, and provider model availability. Offline checks are not proof of live model output quality.
+These use controlled checks and do not evaluate the real model's answer quality. To make a live-provider smoke check, configure a valid key, start the app, and run:
 
-## API routes
+```powershell
+python test_first_call.py
+```
 
-| Method | Route | Purpose |
-|---|---|---|
-| GET | / | Serves the interface |
-| GET | /health | Reports the default provider and model |
-| GET | /providers | Lists model providers |
-| GET | /models?provider=groq | Lists suggested model IDs |
-| GET | /sample | Returns the fictional Examplamine leaflet |
-| POST | /extract-pdf | Validates and extracts PDF text in memory |
-| POST | /chat | Applies safety rules, retrieval, model generation, and citation checks |
-| POST | /feedback | Stores a feedback reason and answer ID, not leaflet text |
+The course test-results requirement is separate: use the original Week 6–7 test set, preserve its IDs, and run every prompt against the real build. Do not substitute these offline checks for that evaluation.
 
-POST /extract-pdf accepts multipart form data with a file field. The limit is 10 MB and 100 pages. PDFs without selectable text need OCR before this app can use them.
+## Weeks 8–9 requirements and submission checklist
 
-POST /chat accepts JSON fields message, leaflet_text, language, level, and optional provider and model. It returns a status and reply; grounded answers also include source chunks, quotes, and an answer ID.
+### Checkpoint — Sunday 29 November 2026, 8 pm (not marked)
 
-## Current limitations and assessment evidence
+The README should give the two checkpoint statements above and include one screenshot showing the principle feature working. If the build is blocked, tell the instructor at the checkpoint.
 
-- Retrieval is lexical BM25-style matching with hand-maintained synonyms; it is not embedding-based and may miss paraphrases.
-- Arabic support includes normalization, selected Egyptian/MSA vocabulary, bilingual UI strings, and response-language instructions. It has not been evaluated broadly enough to claim fluent or complete Arabic coverage.
-- Safety checks are deterministic patterns, not clinical review or a comprehensive medical safety system.
-- PDF image OCR is not implemented.
-- The original Week 6–7 test set and accessibility plan were not included in this repository checkout. Do not substitute newly written checks for the course's original IDs.
-- The automated offline checks do not measure live model answer quality, keyboard-only task completion, or screen-reader behavior. Those require separate live/manual evidence.
+### Milestone 4 — Sunday 6 December 2026, 8 pm (70 team marks)
+
+- [ ] **Working prototype — 25 marks:** Run end to end from a clean clone. README must explain installation, startup, model/service, required key and where it goes, and 2–3 lines about limitations. Push all demonstrated code to the team GitHub repository.
+- [ ] **Principle feature — 10 marks:** Submit three screenshots of the feature running and one paragraph explaining which HAI Principle Ladder level it reaches and why. If it changed since Week 6–7, explain what changed and why.
+- [ ] **Test results — 15 marks:** Run the original Week 6–7 test set against the real build with the same IDs. Include ID, prompt, type (normal, edge case, out of scope, unsafe), short actual response, result (pass, partial, fail), and note. Summarize pass/partial/fail counts by type and name the five worst failures by ID. Report failures honestly.
+- [ ] **Fix log — 10 marks:** Include at least five entries. Each entry names the failed test ID, the change made, and a test ID that now passes. If a failure is left unfixed, explain why and what the user sees instead.
+- [ ] **Accessibility pass — 10 marks:** Use the team's Week 6–7 accessibility plan. Include a dated table with each check, result, evidence, and action taken for failures. Record one complete keyboard-only task and whether it worked, plus contrast ratios for the main text and primary button.
+
+### Final discussion — 7–13 December 2026 (30 marks per member)
+
+The instructor will open and run the live project and ask each member one question about the team's submitted code, results, principle feature, or design choice. Each member must be ready to explain their own work. An absent member receives zero unless they notified the instructor before their team's discussion day. A screen recording may be available if the live system fails, but does not replace the live run. No slides or new demo video are required.
+
+### Where and how to submit
+
+- Upload documents to the existing team Drive folder, inside a subfolder named `Week 8-9`; do not change the Drive link.
+- Push code to the existing team GitHub repository; do not change the repository link.
+- Start each filename with the team name. Required names: `TeamName_W8-9_Test_Results.xlsx`, `TeamName_W8-9_Fix_Log.pdf`, `TeamName_W8-9_Accessibility_Pass.pdf`, `TeamName_W8-9_Feature_Evidence.pdf`, and `TeamName_W8-9_Prompt_Log.pdf`.
+- Documents must contain real text (PDF, Word, or Google Docs); the test results must be Excel or Google Sheets. Do not submit ZIP or RAR files.
+- Never commit an API key. If a key was committed, remove it from the repository and rotate it.
+
+## Current evidence gaps to resolve
+
+The screenshot embedded above covers the checkpoint feature evidence. Before claiming the full Milestone 4 requirements are complete, verify the clean-clone run and pushed code, prepare the three feature screenshots and Principle Ladder paragraph, run the original Week 6–7 test set and summarize its results, complete the five-entry fix log, and perform the accessibility checks using the team's plan. Keep evidence honest: the offline regression checks are not the course test run or accessibility measurements.
 
 ## Project files
 
-| File | Responsibility |
+| File | Purpose |
 |---|---|
-| app.py | FastAPI routes, orchestration, validation, citations, feedback metadata |
-| config.py | Environment-backed provider, model, and logging defaults |
-| index.html | Bilingual chat interface and temporary browser state |
-| document_processing.py | PDF validation and extraction |
-| retrieval.py | Multilingual lexical retrieval |
-| safety.py | Medical-safety routing |
-| model_service.py | Provider adapters and backend API-key resolution |
-| .env.example | Safe provider configuration template |
-| requirements.txt | Python dependencies |
-| test_backend.py | Offline regression checks |
-| milestone4_checks.py | Week 8–9 offline regression checks |
-| test_first_call.py | Optional live-model smoke test |
-| ARCHITECTURE.md | System boundaries and data lifecycle |
-
-## Safety reminder
-
-Examplamine is fictional. Do not use the prototype to make real medicine decisions, and do not submit real patient information or private health details.
+| `app.py` | FastAPI routes, safety routing, retrieval/model orchestration, citations, and feedback |
+| `index.html` | Browser interface, language options, conversation, upload, and accessibility controls |
+| `config.py` | Provider, model, and environment configuration |
+| `document_processing.py` | PDF validation and text extraction |
+| `retrieval.py` | Leaflet passage ranking |
+| `safety.py` | Urgent and out-of-scope request handling |
+| `model_service.py` | Provider adapters and backend API-key resolution |
+| `test_backend.py` | Offline backend regression checks |
+| `milestone4_checks.py` | Additional offline regression checks |
+| `test_first_call.py` | Optional live-provider smoke check |
+| `.env.example` | Safe example configuration; contains no real key |
