@@ -17,6 +17,7 @@
   h1 { font-size: 1.4rem; margin:.2rem 0; }
   h2 { font-size: 1.1rem; margin:.4rem 0; }
   .toolbar { display:flex; flex-wrap:wrap; gap:.5rem; margin:.5rem 0; }
+  .provider-hint { flex-basis:100%; margin:0; color:var(--muted); font-size:.85rem; }
   button, select, input, textarea { font: inherit; color: var(--fg); background: var(--bg); border:2px solid var(--border); border-radius:.5rem; padding:.45rem .8rem; }
   button { cursor:pointer; min-height:2.75rem; }
   button.primary { background:var(--accent); color:var(--accent-fg); border-color:var(--accent); font-weight:bold; }
@@ -59,6 +60,12 @@
     <button id="contrastBtn" type="button" aria-pressed="false">High contrast</button>
     <label for="levelSel" id="levelLbl" style="align-self:center">Detail</label>
     <select id="levelSel"><option value="Simple">Simple</option><option value="Detailed">Detailed</option></select>
+    <label for="providerSel" id="providerLbl" style="align-self:center">Provider</label>
+    <select id="providerSel" aria-label="AI provider"></select>
+    <label for="modelSel" id="modelLbl" style="align-self:center">Model</label>
+    <input id="modelSel" list="modelOptions" aria-describedby="providerHelp" autocomplete="off">
+    <datalist id="modelOptions"></datalist>
+    <small id="providerHelp" class="provider-hint">Choose a provider configured on the backend. Model suggestions can be edited.</small>
     <button id="helpBtn" type="button">Help</button>
     <button id="replayBtn" type="button">Replay intro</button>
   </div>
@@ -100,7 +107,7 @@
 <script>
 const S = {
  en: {
-  level:"Detail", simple:"Simple", detailed:"Detailed", skip:"Skip the intro",
+  level:"Detail", simple:"Simple", detailed:"Detailed", provider:"Provider", model:"Model", providerHelp:"The backend key must belong to the selected provider. Provider-specific keys let you switch without editing the default key. Model IDs can be edited.", skip:"Skip the intro",
   title:"Medication Safety Literacy Assistant", tagline:"I explain medicine leaflets in plain words. I do not give doses or treatment advice.",
   lang:"العربية", langAria:"Switch language to Arabic", contrast:"High contrast", help:"Help", replay:"Replay intro",
   conv:"Conversation", quick:"Quick replies", yourLeaflet:"Your leaflet", leafletLabel:"Paste the leaflet text here (fictional or public leaflets only)",
@@ -124,7 +131,7 @@ const S = {
   noLeaflet:"Please add a leaflet first, or tap Use the sample leaflet.", networkErr:"I could not reach the server. Your leaflet is still here. Please try again.", tryAgain:"Try again"
  },
  ar: {
-  level:"التفصيل", simple:"مبسّط", detailed:"مفصّل", skip:"تخطَّ المقدمة",
+  level:"التفصيل", simple:"مبسّط", detailed:"مفصّل", provider:"المزوّد", model:"النموذج", providerHelp:"يجب أن يطابق مفتاح الخادم المزوّد المختار. تتيح المفاتيح المنفصلة التبديل دون تغيير المفتاح الافتراضي. يمكنك تعديل معرّف النموذج.", skip:"تخطَّ المقدمة",
   title:"مساعد شرح نشرات الأدوية", tagline:"أشرح نشرات الأدوية بكلمات بسيطة. لا أقدّم جرعات ولا نصائح علاجية.",
   lang:"English", langAria:"التبديل إلى الإنجليزية", contrast:"تباين عالٍ", help:"مساعدة", replay:"إعادة المقدمة",
   conv:"المحادثة", quick:"ردود سريعة", yourLeaflet:"النشرة الخاصة بك", leafletLabel:"الصق نص النشرة هنا (نشرات تجريبية أو عامة فقط)",
@@ -170,6 +177,7 @@ function applyLang() {
   $("contrastBtn").textContent = s.contrast; $("helpBtn").textContent = s.help; $("replayBtn").textContent = s.replay;
   $("logLabel").textContent = s.conv; $("quickLabel").textContent = s.quick; $("leafletLabel").textContent = s.yourLeaflet;
   $("leafletTextLabel").textContent = s.leafletLabel; $("sampleBtn").textContent = s.sample; $("clearBtn").textContent = s.clear;
+  $("providerLbl").textContent = s.provider; $("modelLbl").textContent = s.model; $("providerHelp").textContent = s.providerHelp;
   $("qLabel").textContent = s.ask; $("sendBtn").textContent = s.send; $("foot").textContent = s.foot;
   $("levelLbl").textContent = s.level; $("levelSel").options[0].text = s.simple; $("levelSel").options[1].text = s.detailed;
   $("helpTitle").textContent = s.help; $("helpText").textContent = s.helpText;
@@ -249,7 +257,7 @@ async function askServer(question, shown) {
   const leaflet = stage === 3 ? $("leafletText").value : sampleLeaflet;
   if (!leaflet.trim()) { wait.remove(); const d = bubble(s.bot, "bot"); addText(d, s.noLeaflet); scrollEnd(d); return null; }
   try {
-    const r = await fetch("/chat", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({message: question, leaflet_text: leaflet, language: lang === "ar" ? "Arabic" : "English", level: $("levelSel").value})});
+    const r = await fetch("/chat", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({message: question, leaflet_text: leaflet, language: lang === "ar" ? "Arabic" : "English", level: $("levelSel").value, provider: $("providerSel").value, model: $("modelSel").value.trim()})});
     const data = await r.json(); wait.remove(); addAnswer(data, question); return data;
   } catch (e) {
     wait.remove(); const d = bubble(s.bot, "bot"); addText(d, s.networkErr);
@@ -295,7 +303,48 @@ $("replayBtn").addEventListener("click", () => stage1());
 $("sampleBtn").addEventListener("click", () => { $("leafletText").value = sampleLeaflet; });
 $("clearBtn").addEventListener("click", () => { $("leafletText").value = ""; });
 
+const PROVIDER_LABELS = {
+  groq:"Groq",
+  openai:"OpenAI",
+  anthropic:"Anthropic",
+  openai_compatible:"OpenAI-compatible"
+};
+
+async function loadModelsForProvider() {
+  const provider = $("providerSel").value;
+  if (!provider) return;
+  const response = await fetch(`/models?provider=${encodeURIComponent(provider)}`);
+  if (!response.ok) throw new Error("Could not load model suggestions.");
+  const data = await response.json();
+  const options = $("modelOptions");
+  options.textContent = "";
+  for (const model of data.models || []) {
+    const option = document.createElement("option");
+    option.value = model;
+    options.appendChild(option);
+  }
+  $("modelSel").value = data.default || "";
+}
+
+async function loadProviderChoices() {
+  const response = await fetch("/providers");
+  if (!response.ok) throw new Error("Could not load providers.");
+  const data = await response.json();
+  const select = $("providerSel");
+  for (const provider of data.providers || []) {
+    const option = document.createElement("option");
+    option.value = provider;
+    option.textContent = PROVIDER_LABELS[provider] || provider;
+    select.appendChild(option);
+  }
+  select.value = data.default || "groq";
+  await loadModelsForProvider();
+}
+
+$("providerSel").addEventListener("change", () => loadModelsForProvider().catch(() => {}));
+
 (async function init() {
+  try { await loadProviderChoices(); } catch (e) { $("modelSel").value = ""; }
   try { sampleLeaflet = (await (await fetch("/sample")).json()).leaflet; } catch (e) {}
   applyLang(); stage1();
 })();

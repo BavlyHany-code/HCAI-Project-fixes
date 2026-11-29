@@ -12,7 +12,7 @@ A student Human–AI Interaction project that helps patients and general medicat
 | Course milestone | Weeks 6–7, Milestone 3 |
 | Intended users | Patients and general medication users |
 | Sample medicine | **Examplamine**, a fictional medicine for demonstrations only |
-| Current model service | Groq, through its OpenAI-compatible chat API |
+| Model choices | Groq, OpenAI, Anthropic, or a custom OpenAI-compatible endpoint |
 
 > **Safety notice**  This is a course prototype, not a medical device or a source of medical advice. It cannot diagnose, recommend treatment, or determine a dose. For personal medical decisions, contact a pharmacist or doctor. For serious symptoms, seek emergency help.
 
@@ -36,6 +36,7 @@ A student Human–AI Interaction project that helps patients and general medicat
 - Shows the cited source section and highlights the supporting wording so users can inspect the basis for an answer.
 - Applies dose, diagnosis, treatment, and urgent-symptom rules before calling the model. Boundary cases are directed to a pharmacist or doctor; urgent cases are directed to emergency help.
 - Includes English and Arabic interface options, text-size and contrast controls, a glossary, answer read-aloud, and answer feedback.
+- Lets the user choose a configured provider and select or type its model ID. API keys stay on the backend.
 
 The leaflet input is **text only**. PDF and photo upload are not implemented in the current prototype.
 
@@ -49,7 +50,7 @@ flowchart LR
     SAFE -->|Dose, diagnosis, or treatment| HAND[Pharmacist or doctor handover]
     SAFE -->|Allowed question| RET[Keyword section retrieval]
     RET -->|No matching section| FALL[Leaflet fallback]
-    RET -->|Relevant sections| MODEL[Groq chat model]
+    RET -->|Relevant sections| MODEL[Selected provider and model]
     MODEL --> VERIFY{Citation and quote checks}
     VERIFY -->|Invalid after one retry| FALL
     VERIFY -->|Valid| ANSWER[Answer with source and quote]
@@ -81,22 +82,25 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 3. Configure the model
+### 3. Configure providers and models
 
-Copy the example settings file, then edit `.env` and add your Groq API key:
+Copy the example settings file, then edit `.env`. The simplest setup is one default provider and its key:
 
 ```powershell
 Copy-Item .env.example .env
 notepad .env
 ```
 
-Set `LLM_API_KEY` to your own key. `MODEL_NAME` selects a model available to your Groq account. The default base URL is `https://api.groq.com/openai/v1`.
+Set `LLM_PROVIDER` and `LLM_API_KEY` to match the provider and key you want to use by default. `MODEL_NAME` sets its default model. The UI offers Groq, OpenAI, Anthropic, and a custom OpenAI-compatible endpoint; choose the provider that matches the key on the backend and select a suggested model or type another model ID.
 
 ```dotenv
-LLM_API_KEY=your-groq-api-key
+LLM_PROVIDER=groq
+LLM_API_KEY=your-provider-api-key
 MODEL_NAME=qwen/qwen3.8-27b
-LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_BASE_URL=
 ```
+
+To switch providers from the UI, add a provider-specific key for each provider you want available (`GROQ_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and/or `OPENAI_COMPATIBLE_API_KEY`) to `.env`. These keys take precedence for their provider. The generic `LLM_API_KEY` is used only for the configured default provider. For `openai_compatible`, also set `LLM_BASE_URL` to that service's API base URL. The custom-compatible provider uses the OpenAI chat-completions interface. Restart the server after editing `.env`.
 
 Keep the real key only in your local `.env`. Never paste it into source code, screenshots, a prompt log, or a commit.
 
@@ -112,7 +116,7 @@ Open these local pages:
 - API health: <http://127.0.0.1:8000/health>
 - Interactive API documentation: <http://127.0.0.1:8000/docs>
 
-Keep the server terminal open while using the app. The browser calls your local backend; the backend makes model requests to Groq.
+Keep the server terminal open while using the app. The browser sends the selected provider and model to your local backend; the backend keeps API keys private and makes the model request.
 
 ## Check the backend
 
@@ -158,19 +162,23 @@ For the full Arabic voice-over, use [the prepared ElevenLabs text script](HCAI%2
 |---|---|---|
 | `GET` | `/` | Serves the chat interface |
 | `GET` | `/health` | Reports backend health and configured model name |
+| `GET` | `/providers` | Lists supported providers and the default provider |
+| `GET` | `/models?provider=groq` | Returns suggested model IDs and the default for a provider |
 | `GET` | `/sample` | Returns the fictional Examplamine sample leaflet |
 | `POST` | `/chat` | Checks a question, searches the supplied leaflet, and returns a grounded answer or handover |
 | `POST` | `/feedback` | Stores an answer ID, status, reason, and optional comment in local SQLite |
 | `GET` | `/docs` | Opens FastAPI's interactive API documentation |
 
-`POST /chat` accepts JSON with `message`, `leaflet_text`, `language`, and `level`. Example request body:
+`POST /chat` accepts JSON with `message`, `leaflet_text`, `language`, `level`, and optional `provider` and `model` selections. Example request body:
 
 ```json
 {
   "message": "What does contraindicated with MAO inhibitors mean?",
   "leaflet_text": "Paste fictional or public leaflet text here",
   "language": "English",
-  "level": "Simple"
+  "level": "Simple",
+  "provider": "groq",
+  "model": "qwen/qwen3.8-27b"
 }
 ```
 
@@ -183,7 +191,7 @@ Responses include a `status` and `reply`. A grounded answer also includes the ci
 | Leaflet input | Paste text or use the fictional sample; no PDF/photo upload |
 | Retrieval | Keyword overlap; Arabic matching uses a small hand-written bridge |
 | Safety | Prototype keyword rules; not a substitute for clinical review or emergency services |
-| Model | Groq-compatible chat endpoint; set the key and model in `.env` |
+| Model | Provider and model are selectable in the interface; credentials remain in backend environment variables |
 | Accessibility | Interface controls are present; formal keyboard, screen-reader, zoom, and peer checks still need to be recorded |
 | Future work | PDF/photo upload, broader Arabic retrieval, accessibility user checks, and saved-summary export |
 

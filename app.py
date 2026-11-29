@@ -23,13 +23,40 @@ from pathlib import Path
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 load_dotenv()
 
-MODEL = os.getenv("MODEL_NAME", "qwen/qwen3.8-27b")
+PROVIDERS = ["groq", "openai", "anthropic", "openai_compatible"]
+MODEL_CATALOG = {
+    "groq": [
+        "qwen/qwen3.8-27b",
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+    ],
+    "openai": ["gpt-6-luna", "gpt-6.1-sol", "gpt-6-astra"],
+    "anthropic": [
+        "claude-haiku-4-5-20251001",
+        "claude-sonnet-4-6",
+        "claude-opus-4-6",
+    ],
+    "openai_compatible": [],
+}
+DEFAULT_MODELS = {
+    "groq": "qwen/qwen3.8-27b",
+    "openai": "gpt-6-luna",
+    "anthropic": "claude-haiku-4-5-20251001",
+    "openai_compatible": "",
+}
+DEFAULT_PROVIDER = os.getenv("LLM_PROVIDER", "groq").strip().lower()
+if DEFAULT_PROVIDER not in PROVIDERS:
+    DEFAULT_PROVIDER = "groq"
+MODEL = os.getenv("MODEL_NAME", DEFAULT_MODELS[DEFAULT_PROVIDER]).strip()
+MODEL = MODEL or DEFAULT_MODELS[DEFAULT_PROVIDER]
 MAX_QUESTION_CHARS = 500
 MAX_LEAFLET_CHARS = 20000
 
@@ -130,21 +157,76 @@ Rules:
 5. Never give dosage, diagnosis or treatment advice and never say whether the user should take or stop a medicine.
 6. Explain medical terms in simple words. Keep the answer under 120 words."""
 
-def call_model(system: str, user: str) -> str:
+def get_provider_key(provider: str) -> Optional[str]:
+    provider_key_names = {
+        "groq": "GROQ_API_KEY",
+        "openai": "OPENAI_API_KEY",
+        "anthropic": "ANTHROPIC_API_KEY",
+        "openai_compatible": "OPENAI_COMPATIBLE_API_KEY",
+    }
+    provider_key = os.getenv(provider_key_names.get(provider, ""))
+    if provider_key:
+        return provider_key
+    # The generic key belongs only to the configured default provider. This
+    # prevents accidentally sending (for example) a Groq key to OpenAI.
+    return os.getenv("LLM_API_KEY") if provider == DEFAULT_PROVIDER else None
+
+
+def call_model(
+    system: str,
+    user: str,
+    model: Optional[str] = None,
+    provider: Optional[str] = None,
+) -> str:
+    provider = (provider or DEFAULT_PROVIDER).strip().lower()
+    if provider not in PROVIDERS:
+        raise RuntimeError("Choose a supported AI provider.")
+
+    api_key = get_provider_key(provider)
+    if not api_key:
+        raise RuntimeError("Add an API key for the selected provider to the backend environment.")
+
+    provider_default = MODEL if provider == DEFAULT_PROVIDER else DEFAULT_MODELS[provider]
+    selected_model = (model or provider_default).strip()
+    if not selected_model:
+        raise RuntimeError("Enter a model ID for the selected provider.")
+
+    if provider == "anthropic":
+        import anthropic
+
+        response = anthropic.Anthropic(api_key=api_key).messages.create(
+            model=selected_model,
+            max_tokens=600,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+        )
+        answer = "".join(
+            block.text for block in response.content
+            if getattr(block, "type", None) == "text"
+        )
+        if not answer:
+            raise RuntimeError("Anthropic returned an empty response.")
+        return answer
+
     from openai import OpenAI
 
-    api_key = os.getenv("LLM_API_KEY") or os.getenv("GROQ_API_KEY")
-    if not api_key:
-        raise RuntimeError("Set LLM_API_KEY in .env to your Groq API key.")
+    base_urls = {
+        "groq": "https://api.groq.com/openai/v1",
+        "openai": "https://api.openai.com/v1",
+    }
+    base_url = base_urls.get(provider)
+    if provider == "openai_compatible":
+        base_url = os.getenv("LLM_BASE_URL", "").strip()
+        if not base_url:
+            raise RuntimeError("Set LLM_BASE_URL for the OpenAI-compatible provider.")
 
     client = OpenAI(
         api_key=api_key,
-        base_url=os.getenv("LLM_BASE_URL") or "https://api.groq.com/openai/v1",
+        base_url=base_url,
     )
     response = client.chat.completions.create(
-        model=MODEL,
+        model=selected_model,
         max_completion_tokens=600,
-        temperature=0,
         messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": user},
@@ -152,7 +234,7 @@ def call_model(system: str, user: str) -> str:
     )
     answer = response.choices[0].message.content
     if not answer:
-        raise RuntimeError("Groq returned an empty response.")
+        raise RuntimeError(f"{provider} returned an empty response.")
     return answer
 
 def verify_citations(answer: str, used_chunks: list[dict]) -> bool:
@@ -171,6 +253,8 @@ class ChatRequest(BaseModel):
     leaflet_text: str = ""
     language: str = "English"
     level: str = "Simple"
+    provider: Optional[str] = None
+    model: Optional[str] = None
 
 class ChatResponse(BaseModel):
     status: str  # answered | boundary | urgent | fallback | clarify | error
@@ -181,7 +265,28 @@ class ChatResponse(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "model": MODEL}
+    return {"ok": True, "provider": DEFAULT_PROVIDER, "model": MODEL}
+
+
+@app.get("/providers")
+def list_providers():
+    return {
+        "providers": PROVIDERS,
+        "default": DEFAULT_PROVIDER,
+    }
+
+
+@app.get("/models")
+def list_models(provider: Optional[str] = None):
+    selected_provider = (provider or DEFAULT_PROVIDER).strip().lower()
+    if selected_provider not in PROVIDERS:
+        raise HTTPException(status_code=400, detail="Unsupported AI provider.")
+    default_model = MODEL if selected_provider == DEFAULT_PROVIDER else DEFAULT_MODELS[selected_provider]
+    return {
+        "provider": selected_provider,
+        "models": MODEL_CATALOG[selected_provider],
+        "default": default_model,
+    }
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest) -> ChatResponse:
@@ -199,6 +304,13 @@ def chat(req: ChatRequest) -> ChatResponse:
     if flag == "boundary":
         return ChatResponse(status="boundary", reply=BOUNDARY)
 
+    selected_provider = (req.provider or DEFAULT_PROVIDER).strip().lower()
+    if selected_provider not in PROVIDERS:
+        return ChatResponse(status="error", reply="Please choose a supported AI provider.")
+    selected_model = (req.model or (MODEL if selected_provider == DEFAULT_PROVIDER else DEFAULT_MODELS[selected_provider])).strip()
+    if not selected_model:
+        return ChatResponse(status="error", reply="Enter a model ID for the selected provider.")
+
     # 2) leaflet check, chunking and retrieval
     leaflet = req.leaflet_text[:MAX_LEAFLET_CHARS]
     chunks = split_into_chunks(leaflet)
@@ -214,7 +326,10 @@ def chat(req: ChatRequest) -> ChatResponse:
     system = build_system_prompt(req.language, req.level)
     for _ in range(2):
         try:
-            answer = call_model(system, user_msg)
+            if selected_provider == DEFAULT_PROVIDER and selected_model == MODEL:
+                answer = call_model(system, user_msg)
+            else:
+                answer = call_model(system, user_msg, selected_model, selected_provider)
         except Exception:
             return ChatResponse(status="error", reply=SYSTEM_ERROR)
         if "NOT_IN_LEAFLET" in answer:
