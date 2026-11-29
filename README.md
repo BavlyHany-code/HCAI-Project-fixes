@@ -2,215 +2,135 @@
 
 **Understand the leaflet. See the source. Know when to ask a professional.**
 
-A student Human–AI Interaction project that helps patients and general medication users understand the wording in a medicine leaflet. Its central HAI principle is **Explainability**: answers are grounded in leaflet text, with cited sections and supporting wording shown alongside the response.
+A student Human–AI Interaction project for patients and general medication users. The HAI principle is **Explainability**: an answer is grounded in leaflet text and returned with source sections and supporting wording.
 
-| Project | Details |
+| Project detail | Value |
 |---|---|
 | Team | Team 1 |
 | Track | Health Information Navigator |
 | HAI principle | Explainability |
-| Course milestone | Weeks 6–7, Milestone 3 |
+| Milestone | Weeks 8–9, Milestone 4 |
 | Intended users | Patients and general medication users |
-| Sample medicine | **Examplamine**, a fictional medicine for demonstrations only |
-| Model choices | Groq, OpenAI, Anthropic, or a custom OpenAI-compatible endpoint |
+| Sample medicine | Examplamine, a fictional medicine for training |
 
-> **Safety notice**  This is a course prototype, not a medical device or a source of medical advice. It cannot diagnose, recommend treatment, or determine a dose. For personal medical decisions, contact a pharmacist or doctor. For serious symptoms, seek emergency help.
+## What the application does
 
-## Contents
+- Explains wording in pasted leaflet text or a selectable-text PDF.
+- Retrieves relevant source passages and shows citations and supporting quotes.
+- Answers in Arabic or English, with Egyptian Arabic response guidance.
+- Routes dose, diagnosis, treatment, and urgent symptom requests to a safety message.
+- Lets users select a configured model provider and model. Provider credentials remain on the backend.
+- Provides onboarding, quick replies, glossary, read-aloud, text-size, contrast, and answer feedback controls.
 
-- [What the prototype does](#what-the-prototype-does)
-- [How a request flows](#how-a-request-flows)
-- [Run locally](#run-locally)
-- [Check the backend](#check-the-backend)
-- [Prepare the assessment recording](#prepare-the-assessment-recording)
-- [API routes](#api-routes)
-- [Current limits and planned work](#current-limits-and-planned-work)
-- [Project files](#project-files)
-- [Privacy and keys](#privacy-and-keys)
+This is an educational prototype, not a medical device. It does not diagnose, prescribe, recommend changing a prescribed dose, or decide whether a person should start or stop a medicine. For personal medical decisions, contact a pharmacist or doctor. For severe symptoms, seek emergency help.
 
-## What the prototype does
+## Architecture
 
-- Guides a user through a three-step introduction, then lets them use a fictional sample leaflet or paste leaflet text.
-- Sends questions to a FastAPI backend, which retrieves relevant leaflet sections and asks the configured model to answer only from those sections.
-- Checks that citations refer to retrieved sections and that quoted wording appears in the source. If the check fails, the backend retries once and then uses a fallback.
-- Shows the cited source section and highlights the supporting wording so users can inspect the basis for an answer.
-- Applies dose, diagnosis, treatment, and urgent-symptom rules before calling the model. Boundary cases are directed to a pharmacist or doctor; urgent cases are directed to emergency help.
-- Includes English and Arabic interface options, text-size and contrast controls, a glossary, answer read-aloud, and answer feedback.
-- Lets the user choose a configured provider and select or type its model ID. API keys stay on the backend.
+The application is a small FastAPI service and a single-page HTML/JavaScript interface. It uses clear modules without adding a database for leaflets.
 
-The leaflet input is **text only**. PDF and photo upload are not implemented in the current prototype.
+- Browser interface: bilingual UI, temporary leaflet state, question flow, source display, feedback.
+- FastAPI app: validates requests, coordinates the safety, retrieval, provider, and citation steps.
+- PDF processor: validates and extracts PDF text in memory; preserves page markers.
+- Safety module: deterministic English and Arabic rules for urgent and out-of-scope requests.
+- Retrieval module: BM25-style lexical ranking with a small Arabic/English synonym map.
+- Model service: provider adapters for Groq, OpenAI, Anthropic, and OpenAI-compatible services.
+- Configuration: environment loading and provider/model defaults are centralized in `config.py`.
+- SQLite feedback file: stores feedback metadata only; it does not store leaflets or questions.
 
-## How a request flows
+See ARCHITECTURE.md for API contracts, privacy boundaries, and the data lifecycle.
 
-```mermaid
-flowchart LR
-    U[User in browser] -->|Question and leaflet text| API[FastAPI backend]
-    API --> SAFE{Safety checks}
-    SAFE -->|Urgent symptoms| URG[Emergency handover]
-    SAFE -->|Dose, diagnosis, or treatment| HAND[Pharmacist or doctor handover]
-    SAFE -->|Allowed question| RET[Keyword section retrieval]
-    RET -->|No matching section| FALL[Leaflet fallback]
-    RET -->|Relevant sections| MODEL[Selected provider and model]
-    MODEL --> VERIFY{Citation and quote checks}
-    VERIFY -->|Invalid after one retry| FALL
-    VERIFY -->|Valid| ANSWER[Answer with source and quote]
-    URG --> U
-    HAND --> U
-    FALL --> U
-    ANSWER --> U
-```
+## Leaflet and privacy behavior
 
-The current retriever uses keyword overlap with a small Arabic-to-English keyword bridge. Safety rules are also keyword-based, so they are useful prototype safeguards but cannot catch every possible phrasing.
+Users may paste text or upload a PDF up to 10 MB. PDFs must contain selectable text. Password-protected, damaged, empty, and image-only PDFs are rejected with an explanation. OCR is not included.
 
-## Run locally
+The PDF is processed in memory and is not saved to the project or feedback database. Extracted text is held in the current browser page only; it is not written to localStorage or sessionStorage. Refreshing or closing the page discards that page state. For a model answer, the browser sends the leaflet text to the backend; the backend sends only retrieved passages, along with the question, to the selected model provider. Use only public, fictional, or synthetic leaflet content.
 
-These commands use Windows PowerShell.
+## Install and run on Windows
 
-### 1. Create and activate a virtual environment
+1. Create and activate a virtual environment:
 
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
+    py -3 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
 
-If PowerShell blocks activation, open a terminal that permits local scripts or activate the environment using the command appropriate for your shell.
+2. Install dependencies:
 
-### 2. Install dependencies
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
 
-```powershell
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
+3. Copy .env.example to .env and configure the default provider:
 
-### 3. Configure providers and models
+    Copy-Item .env.example .env
+    notepad .env
 
-Copy the example settings file, then edit `.env`. The simplest setup is one default provider and its key:
+Set LLM_PROVIDER, LLM_API_KEY, and MODEL_NAME for the default provider. To offer other providers in the UI, add their provider-specific keys: GROQ_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, and/or OPENAI_COMPATIBLE_API_KEY. The generic LLM_API_KEY is used only for the configured default provider. For an OpenAI-compatible endpoint, also set LLM_BASE_URL. Restart the server after changing .env.
 
-```powershell
-Copy-Item .env.example .env
-notepad .env
-```
+Never commit .env or show its contents in screenshots. The repository ignores it.
 
-Set `LLM_PROVIDER` and `LLM_API_KEY` to match the provider and key you want to use by default. `MODEL_NAME` sets its default model. The UI offers Groq, OpenAI, Anthropic, and a custom OpenAI-compatible endpoint; choose the provider that matches the key on the backend and select a suggested model or type another model ID.
+4. Start the backend:
 
-```dotenv
-LLM_PROVIDER=groq
-LLM_API_KEY=your-provider-api-key
-MODEL_NAME=qwen/qwen3.8-27b
-LLM_BASE_URL=
-```
+    python -m uvicorn app:app --reload
 
-To switch providers from the UI, add a provider-specific key for each provider you want available (`GROQ_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and/or `OPENAI_COMPATIBLE_API_KEY`) to `.env`. These keys take precedence for their provider. The generic `LLM_API_KEY` is used only for the configured default provider. For `openai_compatible`, also set `LLM_BASE_URL` to that service's API base URL. The custom-compatible provider uses the OpenAI chat-completions interface. Restart the server after editing `.env`.
+Open the app at http://127.0.0.1:8000/. API health is at http://127.0.0.1:8000/health and interactive documentation is at http://127.0.0.1:8000/docs.
 
-Keep the real key only in your local `.env`. Never paste it into source code, screenshots, a prompt log, or a commit.
+## Verification
 
-### 4. Start the app
+Offline checks do not require a model key:
 
-```powershell
-python -m uvicorn app:app --reload
-```
+    python test_backend.py
+    python milestone4_checks.py
 
-Open these local pages:
+test_backend.py checks existing safeguard, fallback, citation, retry, and error behavior with a fake model response. milestone4_checks.py checks PDF parsing and rejection behavior using a repository leaflet, page markers, Arabic retrieval and safety, provider key selection, prompt injection wording, and out-of-scope fallback.
 
-- Chat app: <http://127.0.0.1:8000/>
-- API health: <http://127.0.0.1:8000/health>
-- Interactive API documentation: <http://127.0.0.1:8000/docs>
+A live model smoke check is available after starting the server and configuring a valid key:
 
-Keep the server terminal open while using the app. The browser sends the selected provider and model to your local backend; the backend keeps API keys private and makes the model request.
+    python test_first_call.py
 
-## Check the backend
-
-Run these from a second terminal with the virtual environment activated and the server running.
-
-### Offline backend checks
-
-```powershell
-python test_backend.py
-```
-
-These checks replace the model call with controlled sample responses. They cover safety boundaries, urgent handover, retrieval, citations, retry, fallback, and error handling. They do not verify your API key or the live model.
-
-If the FastAPI test client reports a missing `httpx` dependency, install it in the active virtual environment:
-
-```powershell
-pip install httpx
-```
-
-### Live model call
-
-```powershell
-python test_first_call.py
-```
-
-This sends four sample questions through your running backend, including a grounded question, an out-of-leaflet question, a dose question, and an urgent-symptom question. The main answer depends on model availability and may vary; check that it returns an answer with a source citation.
-
-## Prepare the assessment recording
-
-The assessment asks for a 3–5 minute recording showing a working chatbot. Use the local app and show the real answer returned by this backend.
-
-1. Start the backend and run `python test_first_call.py`. Confirm that the main question receives a real backend answer with a source citation and that the other examples show their expected safety or fallback responses.
-2. Open <http://127.0.0.1:8000/> in a clean browser window and use the normal chat flow.
-3. Start your screen recorder and play the voice-over you prepared from the Arabic script below.
-4. Follow the required sequence: introduction, greeting and limits, one real backend question and answer, the source and glossary feature for Explainability, a dose-boundary handover, and closing status.
-5. Keep the synthetic Examplamine leaflet on screen. Do not show the `.env` file, API key, or real patient information.
-
-For the full Arabic voice-over, use [the prepared ElevenLabs text script](HCAI%20Project/Week%206-7/Team1_W6-7_Demo_Voiceover_AR.txt). It describes the main task in Arabic while the tested backend question and reply remain in English on screen.
+Live-provider results depend on network access, account credits, and provider model availability. Offline checks are not proof of live model output quality.
 
 ## API routes
 
 | Method | Route | Purpose |
 |---|---|---|
-| `GET` | `/` | Serves the chat interface |
-| `GET` | `/health` | Reports backend health and configured model name |
-| `GET` | `/providers` | Lists supported providers and the default provider |
-| `GET` | `/models?provider=groq` | Returns suggested model IDs and the default for a provider |
-| `GET` | `/sample` | Returns the fictional Examplamine sample leaflet |
-| `POST` | `/chat` | Checks a question, searches the supplied leaflet, and returns a grounded answer or handover |
-| `POST` | `/feedback` | Stores an answer ID, status, reason, and optional comment in local SQLite |
-| `GET` | `/docs` | Opens FastAPI's interactive API documentation |
+| GET | / | Serves the interface |
+| GET | /health | Reports the default provider and model |
+| GET | /providers | Lists model providers |
+| GET | /models?provider=groq | Lists suggested model IDs |
+| GET | /sample | Returns the fictional Examplamine leaflet |
+| POST | /extract-pdf | Validates and extracts PDF text in memory |
+| POST | /chat | Applies safety rules, retrieval, model generation, and citation checks |
+| POST | /feedback | Stores a feedback reason and answer ID, not leaflet text |
 
-`POST /chat` accepts JSON with `message`, `leaflet_text`, `language`, `level`, and optional `provider` and `model` selections. Example request body:
+POST /extract-pdf accepts multipart form data with a file field. The limit is 10 MB and 100 pages. PDFs without selectable text need OCR before this app can use them.
 
-```json
-{
-  "message": "What does contraindicated with MAO inhibitors mean?",
-  "leaflet_text": "Paste fictional or public leaflet text here",
-  "language": "English",
-  "level": "Simple",
-  "provider": "groq",
-  "model": "qwen/qwen3.8-27b"
-}
-```
+POST /chat accepts JSON fields message, leaflet_text, language, level, and optional provider and model. It returns a status and reply; grounded answers also include source chunks, quotes, and an answer ID.
 
-Responses include a `status` and `reply`. A grounded answer also includes the cited `sources`, quoted `quotes`, and an `answer_id`. Possible statuses include `answered`, `fallback`, `boundary`, `urgent`, `clarify`, and `error`.
+## Current limitations and assessment evidence
 
-## Current limits and planned work
-
-| Area | Current state |
-|---|---|
-| Leaflet input | Paste text or use the fictional sample; no PDF/photo upload |
-| Retrieval | Keyword overlap; Arabic matching uses a small hand-written bridge |
-| Safety | Prototype keyword rules; not a substitute for clinical review or emergency services |
-| Model | Provider and model are selectable in the interface; credentials remain in backend environment variables |
-| Accessibility | Interface controls are present; formal keyboard, screen-reader, zoom, and peer checks still need to be recorded |
-| Future work | PDF/photo upload, broader Arabic retrieval, accessibility user checks, and saved-summary export |
+- Retrieval is lexical BM25-style matching with hand-maintained synonyms; it is not embedding-based and may miss paraphrases.
+- Arabic support includes normalization, selected Egyptian/MSA vocabulary, bilingual UI strings, and response-language instructions. It has not been evaluated broadly enough to claim fluent or complete Arabic coverage.
+- Safety checks are deterministic patterns, not clinical review or a comprehensive medical safety system.
+- PDF image OCR is not implemented.
+- The original Week 6–7 test set and accessibility plan were not included in this repository checkout. Do not substitute newly written checks for the course's original IDs.
+- The automated offline checks do not measure live model answer quality, keyboard-only task completion, or screen-reader behavior. Those require separate live/manual evidence.
 
 ## Project files
 
-| File or folder | Purpose |
+| File | Responsibility |
 |---|---|
-| `app.py` | FastAPI routes, safety checks, section retrieval, model call, citation verification, and feedback storage |
-| `index.html` | Chat interface, onboarding, source display, accessibility controls, and answer read-aloud |
-| `.env.example` | Example Groq configuration; copy to `.env` and add your private key |
-| `requirements.txt` | Python dependencies |
-| `test_backend.py` | Offline backend checks with a fake model response |
-| `test_first_call.py` | Live backend/model smoke check |
-| `HCAI Project/Week 6-7/` | Milestone 3 design pack, prompt log, demo script, test set, and Arabic voice-over script |
+| app.py | FastAPI routes, orchestration, validation, citations, feedback metadata |
+| config.py | Environment-backed provider, model, and logging defaults |
+| index.html | Bilingual chat interface and temporary browser state |
+| document_processing.py | PDF validation and extraction |
+| retrieval.py | Multilingual lexical retrieval |
+| safety.py | Medical-safety routing |
+| model_service.py | Provider adapters and backend API-key resolution |
+| .env.example | Safe provider configuration template |
+| requirements.txt | Python dependencies |
+| test_backend.py | Offline regression checks |
+| milestone4_checks.py | Week 8–9 offline regression checks |
+| test_first_call.py | Optional live-model smoke test |
+| ARCHITECTURE.md | System boundaries and data lifecycle |
 
-## Privacy and keys
+## Safety reminder
 
-- Use only fictional or public leaflet text in this student prototype. Do not enter real patient details, personal health information, or identifiable screenshots.
-- Questions and leaflet text used for live answers are sent from your backend to the configured model service. Do not use sensitive content.
-- `.env` and `feedback.db` are local files and are ignored by Git. Keep them private and do not force-add them to a commit.
-- Feedback should not contain names, contact details, or personal medicine information.
-- The sample medicine **Examplamine is fictional** and must not be treated as a real medicine or used to make health decisions.
+Examplamine is fictional. Do not use the prototype to make real medicine decisions, and do not submit real patient information or private health details.

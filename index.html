@@ -5,109 +5,246 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Medication Safety Literacy Assistant</title>
 <style>
-  :root { --fs: 18px; --bg:#ffffff; --fg:#1a1a1a; --muted:#444444; --accent:#0b4f8a; --accent-fg:#ffffff;
-          --user:#e3eefb; --bot:#f2f2f2; --border:#6b6b6b; --warn:#7a2e00; --warn-bg:#fff1e6; --ok-bg:#e6f4ea; --alert-bg:#fde8e8; }
-  body.contrast { --bg:#000000; --fg:#ffffff; --muted:#f0f0f0; --accent:#ffe600; --accent-fg:#000000;
-          --user:#10243d; --bot:#1c1c1c; --border:#ffffff; --warn:#ffd9b3; --warn-bg:#2b1600; --ok-bg:#0d2b14; --alert-bg:#3a0d0d; }
+  :root {
+    color-scheme: light;
+    --fs: 18px;
+    --page: #f4f7f6;
+    --surface: #ffffff;
+    --surface-soft: #f7faf9;
+    --text: #172522;
+    --muted: #52645f;
+    --accent: #176b59;
+    --accent-hover: #105344;
+    --accent-ink: #ffffff;
+    --border: #d8e3df;
+    --user: #e3efff;
+    --user-border: #9bbce8;
+    --user-mark: #316db5;
+    --bot: #f7faf9;
+    --warn: #784800;
+    --warn-bg: #fff5df;
+    --ok-bg: #e6f5ed;
+    --alert-bg: #fff0ee;
+    --shadow: 0 14px 40px rgba(24, 54, 46, .08);
+  }
+  body.contrast {
+    color-scheme: dark;
+    --page: #000;
+    --surface: #000;
+    --surface-soft: #111;
+    --text: #fff;
+    --muted: #f1f1f1;
+    --accent: #ffe600;
+    --accent-hover: #ffe600;
+    --accent-ink: #000;
+    --border: #fff;
+    --user: #10243d;
+    --user-border: #ffe600;
+    --user-mark: #ffe600;
+    --bot: #171717;
+    --warn: #ffe1ae;
+    --warn-bg: #2a1d00;
+    --ok-bg: #0b321c;
+    --alert-bg: #3b1111;
+    --shadow: none;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: Arial, "Segoe UI", sans-serif; font-size: var(--fs); line-height:1.5; background:var(--bg); color:var(--fg); }
-  a.skip { position:absolute; inset-inline-start:0; top:0; transform:translateY(-150%); background:var(--accent); color:var(--accent-fg); padding:.5rem 1rem; z-index:10; }
-  a.skip:focus { transform:translateY(0); }
-  header, main, footer { max-width: 52rem; margin: 0 auto; padding: .75rem 1rem; }
-  h1 { font-size: 1.4rem; margin:.2rem 0; }
-  h2 { font-size: 1.1rem; margin:.4rem 0; }
-  .toolbar { display:flex; flex-wrap:wrap; gap:.5rem; margin:.5rem 0; }
-  .provider-hint { flex-basis:100%; margin:0; color:var(--muted); font-size:.85rem; }
-  button, select, input, textarea { font: inherit; color: var(--fg); background: var(--bg); border:2px solid var(--border); border-radius:.5rem; padding:.45rem .8rem; }
-  button { cursor:pointer; min-height:2.75rem; }
-  button.primary { background:var(--accent); color:var(--accent-fg); border-color:var(--accent); font-weight:bold; }
-  button[aria-pressed="true"] { outline:3px solid var(--accent); }
-  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-  #stepper { border-left:.4rem solid var(--accent); padding:.4rem .8rem; background:var(--bot); margin:.5rem 0; }
-  #log { border:2px solid var(--border); border-radius:.6rem; padding:.6rem; min-height:14rem; max-height:55vh; overflow:auto; }
-  .msg { margin:.6rem 0; padding:.6rem .8rem; border-radius:.6rem; border:1px solid var(--border); }
-  .msg.user { background:var(--user); }
-  .msg.bot { background:var(--bot); }
-  .who { font-weight:bold; display:block; margin-bottom:.2rem; }
-  .status { display:inline-block; padding:.1rem .6rem; border:2px solid var(--border); border-radius:1rem; font-weight:bold; margin:.2rem 0; }
-  .status.answered { background:var(--ok-bg); } .status.fallback, .status.clarify, .status.error { background:var(--warn-bg); }
-  .status.boundary, .status.urgent { background:var(--alert-bg); }
-  .source { border:2px dashed var(--border); border-radius:.5rem; padding:.5rem .7rem; margin:.5rem 0; }
-  .source b { display:block; }
-  mark { background:#ffe08a; color:#1a1a1a; padding:0 .15rem; font-weight:bold; }
-  body.contrast mark { background:#ffe600; color:#000; }
-  .example-tag { font-weight:bold; color:var(--warn); }
-  details { margin:.3rem 0; } summary { cursor:pointer; }
-  .row { display:flex; flex-wrap:wrap; gap:.5rem; margin:.5rem 0; }
-  .fb { font-size:.9rem; }
-  form { display:flex; gap:.5rem; align-items:flex-end; flex-wrap:wrap; }
-  form .grow { flex:1 1 14rem; display:flex; flex-direction:column; }
-  textarea { width:100%; min-height:7rem; }
-  label { font-weight:bold; }
-  footer { color:var(--muted); font-size:.9rem; }
-  [hidden] { display:none !important; }
+  html { font-size: var(--fs); scroll-behavior: smooth; }
+  body { margin: 0; min-height: 100vh; color: var(--text); background: var(--page); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif; line-height: 1.55; }
+  button, select, input, textarea { font: inherit; color: var(--text); }
+  button, select, input, textarea, summary { -webkit-tap-highlight-color: transparent; }
+  button, select, input, textarea { border: 1px solid var(--border); border-radius: .8rem; background: var(--surface); padding: .65rem .85rem; }
+  button { cursor: pointer; min-height: 2.75rem; transition: background-color .16s ease, border-color .16s ease, transform .16s ease; }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .6; cursor: wait; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+  button.primary:hover { background: var(--accent-hover); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  a.skip { position: fixed; z-index: 10; inset-inline-start: 1rem; top: 1rem; transform: translateY(-180%); background: var(--accent); color: var(--accent-ink); padding: .7rem 1rem; border-radius: .7rem; }
+  a.skip:focus { transform: translateY(0); }
+  .app-header, main, .app-footer { width: min(100% - 2rem, 58rem); margin-inline: auto; }
+  .app-header { padding: 1.5rem 0 1rem; }
+  .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  .brand { display: flex; align-items: flex-start; gap: .8rem; min-width: 0; }
+  .brand-mark { display: grid; place-items: center; flex: 0 0 2.8rem; height: 2.8rem; border-radius: .95rem; color: var(--accent-ink); background: var(--accent); font-weight: 800; letter-spacing: -.05em; }
+  h1 { margin: 0; font-size: clamp(1.25rem, 3vw, 1.65rem); line-height: 1.2; letter-spacing: -.035em; }
+  #tagline { max-width: 43rem; margin: .45rem 0 0; color: var(--muted); }
+  .header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: .55rem; }
+  .quiet-button { background: var(--surface); }
+  #langBtn { font-weight: 700; }
+  .settings { position: relative; margin-top: 1rem; }
+  .settings > summary { width: fit-content; cursor: pointer; color: var(--muted); font-size: .9rem; font-weight: 650; padding: .35rem .1rem; }
+  .settings-panel { margin-top: .6rem; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); box-shadow: var(--shadow); }
+  .toolbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; align-items: end; }
+  .setting { display: flex; flex-direction: column; gap: .3rem; min-width: 0; font-size: .88rem; font-weight: 650; }
+  .setting input, .setting select { width: 100%; min-width: 0; }
+  .provider-hint { display: block; margin: .75rem 0 0; color: var(--muted); font-size: .82rem; }
+  .utility-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+  #stepper { display: flex; align-items: center; gap: .6rem; margin-top: 1.1rem; padding: .65rem .85rem; border: 1px solid var(--border); border-radius: .85rem; background: var(--surface-soft); color: var(--muted); font-size: .9rem; }
+  #stepper::before { content: ""; width: .55rem; height: .55rem; flex: 0 0 .55rem; border-radius: 50%; background: var(--accent); }
+  main { padding: .35rem 0 1rem; }
+  section, #helpBox { margin: 0 0 1rem; }
+  .panel { border: 1px solid var(--border); border-radius: 1.15rem; background: var(--surface); box-shadow: var(--shadow); }
+  .conversation-panel { overflow: hidden; }
+  .section-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.2rem .7rem; }
+  h2 { margin: 0; font-size: 1.03rem; letter-spacing: -.015em; }
+  .section-note { color: var(--muted); font-size: .82rem; }
+  #log { padding: .25rem 1.2rem 1rem; min-height: 16rem; max-height: 64vh; overflow: auto; overscroll-behavior: contain; }
+  .msg { max-width: 92%; margin: .65rem 0; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: 1rem; }
+  .msg.user { margin-inline-start: auto; background: var(--user); border-color: var(--user-border); border-inline-start: .28rem solid var(--user-mark); border-end-end-radius: .35rem; }
+  .msg.bot { margin-inline-end: auto; background: var(--bot); border-end-start-radius: .35rem; }
+  .who { display: block; margin-bottom: .2rem; font-size: .78rem; font-weight: 750; color: var(--muted); }
+  .msg p { margin: .25rem 0; }
+  .status { display: inline-flex; align-items: center; max-width: 100%; padding: .22rem .6rem; border: 1px solid var(--border); border-radius: 999px; font-size: .78rem; font-weight: 750; margin: .1rem 0 .5rem; }
+  .status.answered { background: var(--ok-bg); }
+  .status.fallback, .status.clarify, .status.error { background: var(--warn-bg); color: var(--warn); }
+  .status.boundary, .status.urgent { background: var(--alert-bg); }
+  .source { border: 1px solid var(--border); border-inline-start: .25rem solid var(--accent); border-radius: .8rem; padding: .75rem .85rem; margin: .65rem 0; background: var(--surface); }
+  .source b { display: block; }
+  mark { background: #ffe08a; color: #172522; padding: 0 .15rem; border-radius: .15rem; font-weight: 700; }
+  body.contrast mark { background: #ffe600; color: #000; }
+  .example-tag { color: var(--warn); font-size: .76rem; letter-spacing: .035em; font-weight: 800; }
+  details { margin: .35rem 0; }
+  summary { cursor: pointer; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin: .6rem 0; }
+  #quick { padding: 0 1.2rem 1rem; margin: 0; }
+  #quick button { background: var(--surface); }
+  #quick button.primary { background: var(--accent); }
+  .leaflet-panel { padding: 1.1rem 1.2rem; }
+  .leaflet-panel > h2 { margin-bottom: .8rem; }
+  #leafletText { display: block; width: 100%; min-height: 9rem; resize: vertical; background: var(--surface-soft); }
+  label { font-weight: 650; }
+  #leafletTextLabel { display: block; margin: .35rem 0 .5rem; }
+  .upload-row { align-items: center; padding: .8rem; border: 1px dashed var(--border); border-radius: .9rem; background: var(--surface-soft); }
+  .upload-row input { flex: 1 1 14rem; min-width: 0; max-width: 100%; }
+  #pdfStatus { flex-basis: 100%; color: var(--muted); font-size: .86rem; }
+  #pdfStatus:empty { display: none; }
+  form { display: flex; align-items: end; gap: .65rem; margin: 0 0 1rem; padding: .8rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); box-shadow: var(--shadow); }
+  form .grow { flex: 1 1 14rem; display: flex; flex-direction: column; gap: .3rem; }
+  #q { width: 100%; min-height: 2.9rem; background: var(--surface-soft); }
+  #sendBtn { min-width: 6rem; }
+  .fb { font-size: .84rem; }
+  .app-footer { margin-bottom: 1.5rem; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: .9rem; color: var(--muted); background: var(--surface); font-size: .85rem; }
+  [hidden] { display: none !important; }
+  @media (max-width: 700px) {
+    .app-header, main, .app-footer { width: min(100% - 1rem, 58rem); }
+    .app-header { padding-top: .8rem; }
+    .topbar { align-items: flex-start; }
+    .brand-mark { flex-basis: 2.4rem; height: 2.4rem; }
+    .header-actions { gap: .35rem; }
+    .header-actions button { padding-inline: .65rem; }
+    .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #log { min-height: 14rem; max-height: 62vh; padding-inline: .8rem; }
+    .section-heading { padding-inline: .85rem; }
+    #quick { padding-inline: .85rem; }
+    .msg { max-width: 100%; }
+    .leaflet-panel { padding: .9rem; }
+  }
+  @media (max-width: 430px) {
+    .topbar { flex-direction: column; }
+    .header-actions { align-self: stretch; justify-content: flex-end; }
+    form { align-items: stretch; flex-direction: column; }
+    #sendBtn { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  }
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the chat</a>
-<header>
-  <h1 id="title">Medication Safety Literacy Assistant</h1>
-  <p id="tagline">I explain medicine leaflets in plain words. I do not give doses or treatment advice.</p>
-  <div class="toolbar" role="group" aria-label="Settings">
-    <button id="langBtn" type="button" aria-label="Switch language to Arabic">العربية</button>
-    <button id="smaller" type="button" aria-label="Make text smaller">A−</button>
-    <button id="bigger" type="button" aria-label="Make text bigger">A+</button>
-    <button id="contrastBtn" type="button" aria-pressed="false">High contrast</button>
-    <label for="levelSel" id="levelLbl" style="align-self:center">Detail</label>
-    <select id="levelSel"><option value="Simple">Simple</option><option value="Detailed">Detailed</option></select>
-    <label for="providerSel" id="providerLbl" style="align-self:center">Provider</label>
-    <select id="providerSel" aria-label="AI provider"></select>
-    <label for="modelSel" id="modelLbl" style="align-self:center">Model</label>
-    <input id="modelSel" list="modelOptions" aria-describedby="providerHelp" autocomplete="off">
-    <datalist id="modelOptions"></datalist>
-    <small id="providerHelp" class="provider-hint">Choose a provider configured on the backend. Model suggestions can be edited.</small>
-    <button id="helpBtn" type="button">Help</button>
-    <button id="replayBtn" type="button">Replay intro</button>
+<header class="app-header">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">Rx</div>
+      <div>
+        <h1 id="title">Medication Safety Literacy Assistant</h1>
+        <p id="tagline">I explain medicine leaflets in plain words. I do not give doses or treatment advice.</p>
+      </div>
+    </div>
+      <div class="header-actions" aria-label="Quick settings">
+      <button id="langBtn" class="quiet-button" type="button" aria-label="Switch language to Arabic">العربية</button>
+      <button id="helpBtn" class="quiet-button" type="button">Help</button>
+    </div>
   </div>
+  <details class="settings">
+    <summary id="settingsSummary">Display and AI settings</summary>
+    <div class="settings-panel">
+      <div class="toolbar" role="group" aria-label="Settings">
+        <label class="setting" for="levelSel"><span id="levelLbl">Detail</span>
+          <select id="levelSel"><option value="Simple">Simple</option><option value="Detailed">Detailed</option></select>
+        </label>
+        <label class="setting" for="providerSel"><span id="providerLbl">Provider</span>
+          <select id="providerSel" aria-label="AI provider"></select>
+        </label>
+        <label class="setting" for="modelSel"><span id="modelLbl">Model</span>
+          <input id="modelSel" list="modelOptions" aria-describedby="providerHelp" autocomplete="off">
+        </label>
+        <div id="displayControls" class="setting" aria-label="Display controls">
+          <span id="displayLbl">Display</span>
+          <div class="row" style="margin:0">
+            <button id="smaller" type="button" aria-label="Make text smaller">A−</button>
+            <button id="bigger" type="button" aria-label="Make text bigger">A+</button>
+            <button id="contrastBtn" type="button" aria-pressed="false">High contrast</button>
+          </div>
+        </div>
+        <datalist id="modelOptions"></datalist>
+      </div>
+      <small id="providerHelp" class="provider-hint">Choose a provider configured on the backend. Model suggestions can be edited.</small>
+      <div class="utility-row">
+        <button id="replayBtn" class="quiet-button" type="button">Replay intro</button>
+      </div>
+    </div>
+  </details>
   <div id="stepper" role="status" aria-live="polite"></div>
 </header>
 
 <main id="main" tabindex="-1">
-  <div id="helpBox" class="source" hidden>
+  <div id="helpBox" class="source panel" hidden>
     <b id="helpTitle">Help</b>
     <p id="helpText"></p>
   </div>
-  <section aria-labelledby="logLabel">
-    <h2 id="logLabel">Conversation</h2>
+  <section class="panel conversation-panel" aria-labelledby="logLabel">
+    <div class="section-heading">
+      <h2 id="logLabel">Conversation</h2>
+      <span class="section-note" id="conversationHint">Your questions stay in this page</span>
+    </div>
     <div id="log" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
   </section>
 
-  <section id="leafletPanel" aria-labelledby="leafletLabel" hidden>
+  <form id="askForm" class="panel" autocomplete="off" hidden>
+    <div class="grow"><label for="q" id="qLabel">Your question</label><input id="q" type="text" maxlength="500" dir="auto"></div>
+    <button class="primary" type="submit" id="sendBtn">Send</button>
+  </form>
+
+  <section class="panel" aria-labelledby="quickLabel">
+    <div class="section-heading"><h2 id="quickLabel">Quick replies</h2></div>
+    <div id="quick" class="row" role="group" aria-label="Quick replies"></div>
+  </section>
+
+  <section id="leafletPanel" class="panel leaflet-panel" aria-labelledby="leafletLabel" hidden>
     <h2 id="leafletLabel">Your leaflet</h2>
     <label for="leafletText" id="leafletTextLabel">Paste the leaflet text here (fictional or public leaflets only)</label>
-    <textarea id="leafletText"></textarea>
+    <textarea id="leafletText" dir="auto"></textarea>
+    <div class="row upload-row">
+      <label for="pdfFile" id="pdfLabel">Or upload a readable PDF (max 10 MB)</label>
+      <input id="pdfFile" type="file" accept="application/pdf,.pdf" aria-describedby="pdfStatus">
+      <button id="uploadPdfBtn" type="button">Extract PDF text</button>
+      <span id="pdfStatus" role="status" aria-live="polite"></span>
+    </div>
     <div class="row">
       <button id="sampleBtn" type="button">Use the sample leaflet</button>
       <button id="clearBtn" type="button">Clear leaflet</button>
     </div>
   </section>
-
-  <section aria-labelledby="quickLabel">
-    <h2 id="quickLabel">Quick replies</h2>
-    <div id="quick" class="row" role="group" aria-label="Quick replies"></div>
-  </section>
-
-  <form id="askForm" autocomplete="off" hidden>
-    <div class="grow"><label for="q" id="qLabel">Your question</label><input id="q" type="text" maxlength="500"></div>
-    <button class="primary" type="submit" id="sendBtn">Send</button>
-  </form>
 </main>
-<footer id="foot">This tool explains what a leaflet says. It is not medical advice. For decisions about your medicine, ask a pharmacist or doctor.</footer>
+<footer class="app-footer" id="foot">This tool explains what a leaflet says. It is not medical advice. For decisions about your medicine, ask a pharmacist or doctor.</footer>
 
 <script>
 const S = {
  en: {
-  level:"Detail", simple:"Simple", detailed:"Detailed", provider:"Provider", model:"Model", providerHelp:"The backend key must belong to the selected provider. Provider-specific keys let you switch without editing the default key. Model IDs can be edited.", skip:"Skip the intro",
+  level:"Detail", simple:"Simple", detailed:"Detailed", provider:"Provider", providerAria:"AI provider", model:"Model", display:"Display", displayControls:"Display controls", settings:"Display and AI settings", settingsGroup:"Settings", quickSettings:"Quick settings", conversationHint:"Your questions stay in this page", providerHelp:"The backend key must belong to the selected provider. Provider-specific keys let you switch without editing the default key. Model IDs can be edited.", pdfLabel:"Or upload a readable PDF (max 10 MB)", uploadPdf:"Extract PDF text", pdfWorking:"Reading PDF in memory…", pdfDone:(pages,truncated)=>"Text extracted from " + pages + " page(s)." + (truncated ? " The text was shortened to the app limit." : "") + " It stays only in this browser session until you refresh.", pdfError:"Could not extract PDF text. Please try another file or paste the leaflet text.", page:"Page", skip:"Skip the intro",
   title:"Medication Safety Literacy Assistant", tagline:"I explain medicine leaflets in plain words. I do not give doses or treatment advice.",
   lang:"العربية", langAria:"Switch language to Arabic", contrast:"High contrast", help:"Help", replay:"Replay intro",
   conv:"Conversation", quick:"Quick replies", yourLeaflet:"Your leaflet", leafletLabel:"Paste the leaflet text here (fictional or public leaflets only)",
@@ -131,7 +268,7 @@ const S = {
   noLeaflet:"Please add a leaflet first, or tap Use the sample leaflet.", networkErr:"I could not reach the server. Your leaflet is still here. Please try again.", tryAgain:"Try again"
  },
  ar: {
-  level:"التفصيل", simple:"مبسّط", detailed:"مفصّل", provider:"المزوّد", model:"النموذج", providerHelp:"يجب أن يطابق مفتاح الخادم المزوّد المختار. تتيح المفاتيح المنفصلة التبديل دون تغيير المفتاح الافتراضي. يمكنك تعديل معرّف النموذج.", skip:"تخطَّ المقدمة",
+  level:"التفصيل", simple:"مبسّط", detailed:"مفصّل", provider:"المزوّد", providerAria:"مزوّد الذكاء الاصطناعي", model:"النموذج", display:"العرض", displayControls:"أدوات العرض", settings:"إعدادات العرض والذكاء الاصطناعي", settingsGroup:"الإعدادات", quickSettings:"إعدادات سريعة", conversationHint:"تظل أسئلتك في هذه الصفحة", providerHelp:"يجب أن يطابق مفتاح الخادم المزوّد المختار. تتيح المفاتيح المنفصلة التبديل دون تغيير المفتاح الافتراضي. يمكنك تعديل معرّف النموذج.", pdfLabel:"أو ارفع ملف PDF نصياً (بحد أقصى 10 ميجابايت)", uploadPdf:"استخراج نص PDF", pdfWorking:"جارٍ قراءة الملف مؤقتاً…", pdfDone:(pages,truncated)=>"تم استخراج النص من " + pages + " صفحة." + (truncated ? " تم اختصار النص إلى الحد المسموح به." : "") + " يبقى في جلسة المتصفح الحالية فقط ويُحذف عند التحديث.", pdfError:"تعذر استخراج النص. جرّب ملفاً آخر أو الصق نص النشرة.", page:"صفحة", skip:"تخطَّ المقدمة",
   title:"مساعد شرح نشرات الأدوية", tagline:"أشرح نشرات الأدوية بكلمات بسيطة. لا أقدّم جرعات ولا نصائح علاجية.",
   lang:"English", langAria:"التبديل إلى الإنجليزية", contrast:"تباين عالٍ", help:"مساعدة", replay:"إعادة المقدمة",
   conv:"المحادثة", quick:"ردود سريعة", yourLeaflet:"النشرة الخاصة بك", leafletLabel:"الصق نص النشرة هنا (نشرات تجريبية أو عامة فقط)",
@@ -166,6 +303,7 @@ const GLOSS = [
 const SAMPLE_Q_EN = "What does contraindicated with MAO inhibitors mean?";
 
 let lang = "en", stage = 1, size = 18, lastQuestion = "", sampleLeaflet = "";
+let pdfLeafletText = "", pdfLeafletDisplay = "";
 const $ = id => document.getElementById(id);
 const tr = () => S[lang];
 
@@ -177,7 +315,14 @@ function applyLang() {
   $("contrastBtn").textContent = s.contrast; $("helpBtn").textContent = s.help; $("replayBtn").textContent = s.replay;
   $("logLabel").textContent = s.conv; $("quickLabel").textContent = s.quick; $("leafletLabel").textContent = s.yourLeaflet;
   $("leafletTextLabel").textContent = s.leafletLabel; $("sampleBtn").textContent = s.sample; $("clearBtn").textContent = s.clear;
+  $("pdfLabel").textContent = s.pdfLabel; $("uploadPdfBtn").textContent = s.uploadPdf;
   $("providerLbl").textContent = s.provider; $("modelLbl").textContent = s.model; $("providerHelp").textContent = s.providerHelp;
+  $("settingsSummary").textContent = s.settings; $("displayLbl").textContent = s.display; $("conversationHint").textContent = s.conversationHint;
+  $("providerSel").setAttribute("aria-label", s.providerAria);
+  $("displayControls").setAttribute("aria-label", s.displayControls);
+  $("quick").setAttribute("aria-label", s.quick);
+  document.querySelector(".toolbar").setAttribute("aria-label", s.settingsGroup);
+  document.querySelector(".header-actions").setAttribute("aria-label", s.quickSettings);
   $("qLabel").textContent = s.ask; $("sendBtn").textContent = s.send; $("foot").textContent = s.foot;
   $("levelLbl").textContent = s.level; $("levelSel").options[0].text = s.simple; $("levelSel").options[1].text = s.detailed;
   $("helpTitle").textContent = s.help; $("helpText").textContent = s.helpText;
@@ -254,11 +399,14 @@ async function askServer(question, shown) {
   const s = tr(); lastQuestion = question;
   const u = bubble(s.you, "user"); addText(u, shown || question);
   const wait = bubble(s.bot, "bot"); addText(wait, s.thinking); scrollEnd(wait);
-  const leaflet = stage === 3 ? $("leafletText").value : sampleLeaflet;
+  const editedPdfText = pdfLeafletText && $("leafletText").value === pdfLeafletDisplay;
+  const leaflet = stage === 3 ? (editedPdfText ? pdfLeafletText : $("leafletText").value) : sampleLeaflet;
   if (!leaflet.trim()) { wait.remove(); const d = bubble(s.bot, "bot"); addText(d, s.noLeaflet); scrollEnd(d); return null; }
   try {
     const r = await fetch("/chat", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({message: question, leaflet_text: leaflet, language: lang === "ar" ? "Arabic" : "English", level: $("levelSel").value, provider: $("providerSel").value, model: $("modelSel").value.trim()})});
-    const data = await r.json(); wait.remove(); addAnswer(data, question); return data;
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || s.networkErr);
+    wait.remove(); addAnswer(data, question); return data;
   } catch (e) {
     wait.remove(); const d = bubble(s.bot, "bot"); addText(d, s.networkErr);
     const b = document.createElement("button"); b.type = "button"; b.textContent = s.tryAgain; b.addEventListener("click", () => { d.remove(); askServer(question, shown); }); d.appendChild(b); scrollEnd(d); return null;
@@ -288,20 +436,46 @@ function stage3() {
   stage = 3; setStepper(); const s = tr();
   $("leafletPanel").hidden = false; $("askForm").hidden = false; if (!$("leafletText").value) $("leafletText").value = sampleLeaflet;
   const g = bubble(s.bot, "bot"); addText(g, s.stage3msg); scrollEnd(g);
-  setQuick(s.qrs.map((label, i) => ({label, fn: () => askServer(S.en.qrs[i], label)})));
+  setQuick(s.qrs.map(label => ({label, fn: () => askServer(label, label)})));
   $("q").focus();
 }
 
 // ---------------- events
 $("askForm").addEventListener("submit", e => { e.preventDefault(); const v = $("q").value.trim(); if (v) { $("q").value = ""; askServer(v); } });
-$("langBtn").addEventListener("click", () => { lang = lang === "en" ? "ar" : "en"; applyLang(); if (stage === 3) setQuick(tr().qrs.map((label, i) => ({label, fn: () => askServer(S.en.qrs[i], label)}))); else if (stage === 1) stage1(); else stage2(); });
+$("langBtn").addEventListener("click", () => { lang = lang === "en" ? "ar" : "en"; applyLang(); if (stage === 3) setQuick(tr().qrs.map(label => ({label, fn: () => askServer(label, label)}))); else if (stage === 1) stage1(); else stage2(); });
 $("bigger").addEventListener("click", () => { size = Math.min(32, size + 2); document.documentElement.style.setProperty("--fs", size + "px"); });
 $("smaller").addEventListener("click", () => { size = Math.max(14, size - 2); document.documentElement.style.setProperty("--fs", size + "px"); });
 $("contrastBtn").addEventListener("click", e => { const on = !document.body.classList.contains("contrast"); document.body.classList.toggle("contrast", on); e.currentTarget.setAttribute("aria-pressed", String(on)); });
 $("helpBtn").addEventListener("click", () => { $("helpBox").hidden = !$("helpBox").hidden; });
 $("replayBtn").addEventListener("click", () => stage1());
-$("sampleBtn").addEventListener("click", () => { $("leafletText").value = sampleLeaflet; });
-$("clearBtn").addEventListener("click", () => { $("leafletText").value = ""; });
+$("sampleBtn").addEventListener("click", () => { pdfLeafletText = ""; pdfLeafletDisplay = ""; $("leafletText").value = sampleLeaflet; $("pdfFile").value = ""; $("pdfStatus").textContent = ""; });
+$("clearBtn").addEventListener("click", () => { pdfLeafletText = ""; pdfLeafletDisplay = ""; $("leafletText").value = ""; $("pdfFile").value = ""; $("pdfStatus").textContent = ""; });
+$("leafletText").addEventListener("input", () => {
+  if (pdfLeafletText && $("leafletText").value !== pdfLeafletDisplay) {
+    pdfLeafletText = ""; pdfLeafletDisplay = "";
+  }
+});
+$("uploadPdfBtn").addEventListener("click", async () => {
+  const input = $("pdfFile"), file = input.files && input.files[0], status = $("pdfStatus");
+  if (!file) { status.textContent = tr().pdfError; return; }
+  const form = new FormData(); form.append("file", file);
+  $("uploadPdfBtn").disabled = true; status.textContent = tr().pdfWorking;
+  try {
+    const response = await fetch("/extract-pdf", {method:"POST", body:form});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || tr().pdfError);
+    pdfLeafletText = data.leaflet_text;
+    pdfLeafletDisplay = data.leaflet_text.replace(/^\[\[PAGE:\d+\]\]\s*/gm, "");
+    $("leafletText").value = pdfLeafletDisplay;
+    status.textContent = tr().pdfDone(data.pages_with_text, data.truncated);
+    $("leafletText").focus();
+  } catch (error) {
+    status.textContent = error.message || tr().pdfError;
+  } finally {
+    input.value = "";
+    $("uploadPdfBtn").disabled = false;
+  }
+});
 
 const PROVIDER_LABELS = {
   groq:"Groq",

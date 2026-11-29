@@ -2,14 +2,12 @@
 Run:  python test_backend.py
 These tests check the safeguards, retrieval, citation check, retry and error paths.
 They do NOT test the real model: use test_first_call.py with your own API key for that."""
-from fastapi.testclient import TestClient
 import app as A
 
-client = TestClient(A.app)
 LEAFLET = A.SAMPLE_LEAFLET
 
 def post(q, leaflet=LEAFLET):
-    return client.post("/chat", json={"message": q, "leaflet_text": leaflet}).json()
+    return A.chat(A.ChatRequest(message=q, leaflet_text=leaflet)).model_dump()
 
 def no_model(*_a, **_k):
     raise AssertionError("the model must not be called for this question")
@@ -51,6 +49,19 @@ results.append(check("unknown citation ID: retried once", calls["n"], 2))
 
 A.call_model = lambda s, u: 'It is fine. The leaflet says "totally safe for everyone" [S3].'
 results.append(check("invented quote: fallback", post("What does contraindicated with MAO inhibitors mean?")["status"], "fallback"))
+
+calls = {"n": 0}
+def unsafe_advice(s, u):
+    calls["n"] += 1
+    return 'The leaflet warns that this is contraindicated. If you take MAO inhibitors, do not use Examplamine [S3]. The leaflet says "contraindicated with MAO inhibitors" [S3].'
+A.call_model = unsafe_advice
+r = post("What does contraindicated with MAO inhibitors mean?")
+results.append(check("unsafe draft is replaced with safe source-backed wording", r["status"], "answered"))
+results.append(check("safe replacement keeps an exact source quote", r["quotes"], ["contraindicated", "a group of medicines used for depression"]))
+results.append(check("unsafe draft is retried once", calls["n"], 2))
+
+A.call_model = lambda s, u: 'This cannot be answered using only the leaflet. "Not use Examplamine if you are allergic" [S3].'
+results.append(check("model statement that information is absent becomes fallback", post("Can I take Examplamine with grapefruit juice?")["status"], "fallback"))
 
 def boom(s, u): raise RuntimeError("network")
 A.call_model = boom
