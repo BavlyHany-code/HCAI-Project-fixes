@@ -2,7 +2,22 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Optional
+
+# Reasoning models (for example Qwen 3 on Groq with reasoning_format=raw) can put
+# their hidden reasoning inside <think> tags in the answer text. That text would
+# fail the citation check, so it is removed before the answer is checked.
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+MAX_OUTPUT_TOKENS = 1024
+
+
+def strip_reasoning(text: str) -> str:
+    text = _THINK.sub("", text)
+    # A cut-off reasoning block has no closing tag.
+    if "<think>" in text.lower():
+        text = text[: text.lower().index("<think>")]
+    return text.strip()
 
 
 def get_provider_key(provider: str, default_provider: str) -> Optional[str]:
@@ -40,7 +55,7 @@ def call_model(
 
         response = anthropic.Anthropic(api_key=api_key).messages.create(
             model=model,
-            max_tokens=600,
+            max_tokens=MAX_OUTPUT_TOKENS,
             system=system,
             messages=[{"role": "user", "content": user}],
         )
@@ -66,13 +81,13 @@ def call_model(
 
     response = OpenAI(api_key=api_key, base_url=base_url).chat.completions.create(
         model=model,
-        max_completion_tokens=600,
+        max_completion_tokens=MAX_OUTPUT_TOKENS,
         messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
     )
-    answer = response.choices[0].message.content
+    answer = strip_reasoning(response.choices[0].message.content or "")
     if not answer:
         raise RuntimeError(f"{provider} returned an empty response.")
     return answer
